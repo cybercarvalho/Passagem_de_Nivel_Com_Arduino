@@ -20,6 +20,9 @@
 #define EnderecoTempoPosCancela 8
 #define EnderecoIdentificadorPosCancela 10
 #define IdentificadorPosCancela 0xA6
+#define EnderecoTempoCancelaLevantada 11
+#define EnderecoIdentificadorCancelaLevantada 13
+#define IdentificadorCancelaLevantada 0xA7
 
 Servo Cancela;
 bool PassagemAtiva = false;
@@ -27,6 +30,7 @@ bool AbrindoCancela = false;
 bool FechamentoPendente = false;
 bool AguardandoLeds = false;
 uint16_t TempoPosCancela = 5;
+uint16_t TempoCancelaLevantada = 2;
 unsigned long TAnteriorLeds = 0;
 int UltimoTempoRestante = -1;
 bool SensorAnterior = false;
@@ -69,6 +73,12 @@ void PrintaTempo()
     Serial.println(F("s"));
 }
 
+void PrintaTempoCancelaLevantada()
+{
+    Serial.print(F("TempoCancelaLevantada="));
+    Serial.println(TempoCancelaLevantada);
+}
+
 void PrintaTempoPosCancela()
 {
     Serial.print(F("TempoPosCancela="));
@@ -103,6 +113,7 @@ void PrintaValores()
     PrintaTempo();
     PrintaTempoPiscaLed();
     PrintaTempoPosCancela();
+    PrintaTempoCancelaLevantada();
     Serial.print(F("Cancela+="));
     Serial.print(CancelaMais);
     Serial.print(F("% | Aberta: "));
@@ -156,6 +167,7 @@ void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
 
 void TrataComando()
 {
+    if (strcmp(BufferSerial, "TempoCancelaLevantada?") == 0) { PrintaTempoCancelaLevantada(); return; }
     if (strcmp(BufferSerial, "TempoPosCancela?") == 0) { PrintaTempoPosCancela(); return; }
     if (strcmp(BufferSerial, "Tempo?") == 0) { PrintaTempo(); return; }
     if (strcmp(BufferSerial, "TempoPiscaLed?") == 0) { PrintaTempoPiscaLed(); return; }
@@ -168,6 +180,22 @@ void TrataComando()
         GravaPercentual(BufferSerial + 9, CancelaMenos, EnderecoCancelaMenos);
     else if (strncmp(BufferSerial, "VelocidadeCancela=", 18) == 0)
         GravaPercentual(BufferSerial + 18, VelocidadeCancela, EnderecoVelocidadeCancela);
+    else if (strncmp(BufferSerial, "TempoCancelaLevantada=", 22) == 0)
+    {
+        char *Fim;
+        long Novo = strtol(BufferSerial + 22, &Fim, 10);
+        if (Fim != BufferSerial + 22 && *Fim == '\0' && Novo >= 0 && Novo <= 600)
+        {
+            if (TempoCancelaLevantada != Novo)
+            {
+                TempoCancelaLevantada = (uint16_t)Novo;
+                EEPROM.put(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
+            }
+            Serial.println(F("Configuracao gravada!"));
+            PrintaTempoCancelaLevantada();
+        }
+        else Serial.println(F("TempoCancelaLevantada invalido! Use inteiro de 0 a 600."));
+    }
     else if (strncmp(BufferSerial, "TempoPosCancela=", 16) == 0)
     {
         char *Fim;
@@ -329,6 +357,13 @@ void setup()
         EEPROM.put(EnderecoTempoPosCancela, TempoPosCancela);
         EEPROM.update(EnderecoIdentificadorPosCancela, IdentificadorPosCancela);
     }
+    EEPROM.get(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
+    if (EEPROM.read(EnderecoIdentificadorCancelaLevantada) != IdentificadorCancelaLevantada || TempoCancelaLevantada > 600)
+    {
+        TempoCancelaLevantada = 2;
+        EEPROM.put(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
+        EEPROM.update(EnderecoIdentificadorCancelaLevantada, IdentificadorCancelaLevantada);
+    }
     CancelaMais = LePercentual(EnderecoCancelaMais);
     CancelaMenos = LePercentual(EnderecoCancelaMenos);
     VelocidadeCancela = LePercentual(EnderecoVelocidadeCancela);
@@ -348,7 +383,6 @@ void loop()
         TAnterior2 = TAgora;
         if (AbrindoCancela || AguardandoLeds)
         {
-            if (!FechamentoPendente) AguardandoLeds = false;
             FechamentoPendente = true;
             UltimoTempoRestante = -1;
         }
@@ -404,13 +438,13 @@ void loop()
             AguardandoLeds = false;
         else if (FechamentoPendente)
         {
-            // Aguarda pelo menos um quadro do Servo.h antes de inverter.
+            // Conta a permanencia desde o fim da abertura, sem reiniciar na deteccao.
             if (!AguardandoLeds)
             {
                 AguardandoLeds = true;
                 TAnteriorLeds = millis();
             }
-            else if (millis() - TAnteriorLeds >= 40UL)
+            else if (millis() - TAnteriorLeds >= max(40UL, TempoCancelaLevantada * 1000UL))
             {
                 FechamentoPendente = false;
                 AbrindoCancela = false;
@@ -429,7 +463,7 @@ void loop()
             Serial.print(TempoPosCancela);
             Serial.println(F("s para liberar os LEDs."));
         }
-        else if (millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
+        else if (millis() - TAnteriorLeds >= max(TempoPosCancela * 1000UL, TempoCancelaLevantada * 1000UL))
         {
             PassagemAtiva = false;
             AbrindoCancela = false;
