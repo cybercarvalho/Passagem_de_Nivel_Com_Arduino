@@ -11,8 +11,8 @@
 #define LedSinaleiroVerde 6
 #define ServoCancela 7
 #define EnderecoEEPROM 0
-#define EnderecoCancelaMais 2
-#define EnderecoCancelaMenos 3
+#define EnderecoGiro_A 2
+#define EnderecoGiro_B 3
 #define EnderecoVelocidadeCancela 4
 #define EnderecoTempoPiscaLed 5
 #define EnderecoIdentificadorPisca 7
@@ -40,7 +40,7 @@ unsigned long TAnteriorSerial = 0, TAnteriorServo = 0;
 unsigned long TPrint = 5000;
 unsigned int TempoEspera = 10;
 uint16_t TempoPiscaLed = 250;
-byte CancelaMais = 50, CancelaMenos = 50, VelocidadeCancela = 50;
+byte Giro_A = 50, Giro_B = 50, VelocidadeCancela = 50;
 int AnguloAtual = 90, AnguloDestino = 90;
 char BufferSerial[32];
 byte IndiceSerial = 0;
@@ -115,13 +115,13 @@ void PrintaValores()
     PrintaTempoPiscaLed();
     PrintaTempoPosCancela();
     PrintaTempoCancelaLevantada();
-    Serial.print(F("Cancela+="));Serial.println(CancelaMais);
+    Serial.print(F("Giro_A="));Serial.println(Giro_A);
     //Serial.print(F("% | Abaixada: "));
-    //Serial.print(map(CancelaMais, 0, 100, 90, 180));
+    //Serial.print(map(Giro_A, 0, 100, 90, 180));
     //Serial.println(F(" graus"));
-    Serial.print(F("Cancela-="));Serial.println(CancelaMenos);
+    Serial.print(F("Giro_B="));Serial.println(Giro_B);
     //Serial.print(F("% | Levantada: "));
-    //Serial.print(map(CancelaMenos, 0, 100, 90, 0));
+    //Serial.print(map(Giro_B, 0, 100, 90, 0));
     //Serial.println(F(" graus"));
     Serial.print(F("VelocidadeCancela="));Serial.print(VelocidadeCancela);Serial.println(F("%"));
     Serial.println("-----------------------------------------");
@@ -153,10 +153,10 @@ void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
     }
     Valor = (byte)Novo;
     EEPROM.update(Endereco, Valor);
-    if (Endereco == EnderecoCancelaMais)
-        AnguloDestino = map(CancelaMais, 0, 100, 90, 180);
-    else if (Endereco == EnderecoCancelaMenos)
-        AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
+    if (Endereco == EnderecoGiro_A)
+        AnguloDestino = map(Giro_A, 0, 100, 90, 180);
+    else if (Endereco == EnderecoGiro_B)
+        AnguloDestino = map(Giro_B, 0, 100, 90, 0);
     Serial.println(F("Configuracao gravada!"));
     if (!PassagemAtiva) PrintaValores();
 }
@@ -167,13 +167,13 @@ void TrataComando()
     if (strcmp(BufferSerial, "TempoPosCancela?") == 0) { PrintaTempoPosCancela(); return; }
     if (strcmp(BufferSerial, "Tempo?") == 0) { PrintaTempo(); return; }
     if (strcmp(BufferSerial, "TempoPiscaLed?") == 0) { PrintaTempoPiscaLed(); return; }
-    if (strcmp(BufferSerial, "Cancela+?") == 0) { Serial.println(CancelaMais); return; }
-    if (strcmp(BufferSerial, "Cancela-?") == 0) { Serial.println(CancelaMenos); return; }
+    if (strcmp(BufferSerial, "Giro_A?") == 0) { Serial.println(Giro_A); return; }
+    if (strcmp(BufferSerial, "Giro_B?") == 0) { Serial.println(Giro_B); return; }
     if (strcmp(BufferSerial, "VelocidadeCancela?") == 0) { Serial.println(VelocidadeCancela); return; }
-    if (strncmp(BufferSerial, "Cancela+=", 9) == 0)
-        GravaPercentual(BufferSerial + 9, CancelaMais, EnderecoCancelaMais);
-    else if (strncmp(BufferSerial, "Cancela-=", 9) == 0)
-        GravaPercentual(BufferSerial + 9, CancelaMenos, EnderecoCancelaMenos);
+    if (strncmp(BufferSerial, "Giro_A=", 7) == 0)
+        GravaPercentual(BufferSerial + 7, Giro_A, EnderecoGiro_A);
+    else if (strncmp(BufferSerial, "Giro_B=", 7) == 0)
+        GravaPercentual(BufferSerial + 7, Giro_B, EnderecoGiro_B);
     else if (strncmp(BufferSerial, "VelocidadeCancela=", 18) == 0)
         GravaPercentual(BufferSerial + 18, VelocidadeCancela, EnderecoVelocidadeCancela);
     else if (strncmp(BufferSerial, "TempoCancelaLevantada=", 22) == 0)
@@ -300,8 +300,8 @@ void MoveCancelaInicializacao(int Destino)
 
 void InicializaCancela()
 {
-    int Aberta = map(CancelaMais, 0, 100, 90, 180);
-    int Fechada = map(CancelaMenos, 0, 100, 90, 0);
+    int Aberta = map(Giro_A, 0, 100, 90, 180);
+    int Fechada = map(Giro_B, 0, 100, 90, 0);
 
     Serial.println(F("Inicializando cancela..."));
     AnguloAtual = Aberta;
@@ -362,8 +362,8 @@ void setup()
         EEPROM.put(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
         EEPROM.update(EnderecoIdentificadorCancelaLevantada, IdentificadorCancelaLevantada);
     }
-    CancelaMais = LePercentual(EnderecoCancelaMais);
-    CancelaMenos = LePercentual(EnderecoCancelaMenos);
+    Giro_A = LePercentual(EnderecoGiro_A);
+    Giro_B = LePercentual(EnderecoGiro_B);
     VelocidadeCancela = LePercentual(EnderecoVelocidadeCancela);
     PrintaConfiguracaoPorta();
     InicializaCancela();
@@ -377,8 +377,8 @@ void loop()
     TAgora = millis();
     bool SensorAtivo = (digitalRead(Sensor1) == LOW) ||
                        (digitalRead(Sensor2) == LOW);
-    int Levantada = map(CancelaMenos, 0, 100, 90, 0);
-    int Abaixada = map(CancelaMais, 0, 100, 90, 180);
+    int Levantada = map(Giro_B, 0, 100, 90, 0);
+    int Abaixada = map(Giro_A, 0, 100, 90, 180);
 
     if (SensorAtivo)
     {
