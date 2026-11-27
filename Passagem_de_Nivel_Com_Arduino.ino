@@ -10,7 +10,7 @@
 #define LedCruzamentoVermelho2 4
 #define LedSinaleiroVermelho3 5
 #define LedSinaleiroVerde 6
-#define ServoCancela 7
+#define ServoCancela 10
 #define EnderecoEEPROM 0
 #define EnderecoCancelaMais 2
 #define EnderecoCancelaMenos 3
@@ -37,7 +37,6 @@ const uint16_t PulsoCentro = 2944;
 volatile uint16_t PulsoAtual = PulsoCentro;
 volatile uint16_t PulsoDestino = PulsoCentro;
 volatile uint16_t PassoServo = 8;
-volatile bool PulsoAlto = false;
 
 uint16_t PulsoCancela(bool Aberta)
 {
@@ -58,29 +57,19 @@ void AtualizaVelocidadeServo()
     ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { PassoServo = Passo; }
 }
 
-// D7 = PD7 no ATmega328P. Compare A agenda as duas bordas.
-ISR(TIMER1_COMPA_vect)
+// Fast PWM modo 14: TOP = ICR1, saida OC1B (D10).
+// O hardware gera ambas as bordas; a ISR apenas atualiza a rampa.
+ISR(TIMER1_OVF_vect)
 {
-    if (PulsoAlto)
-    {
-        PORTD &= ~_BV(PD7);
-        OCR1A += PeriodoServo - PulsoAtual;
-        PulsoAlto = false;
-    }
-    else
-    {
-        uint16_t Atual = PulsoAtual;
-        uint16_t Destino = PulsoDestino;
-        uint16_t Passo = PassoServo;
-        if (Atual < Destino)
-            Atual += (Destino - Atual < Passo) ? Destino - Atual : Passo;
-        else if (Atual > Destino)
-            Atual -= (Atual - Destino < Passo) ? Atual - Destino : Passo;
-        PulsoAtual = Atual;
-        PORTD |= _BV(PD7);
-        OCR1A += Atual;
-        PulsoAlto = true;
-    }
+    uint16_t Atual = PulsoAtual;
+    uint16_t Destino = PulsoDestino;
+    uint16_t Passo = PassoServo;
+    if (Atual < Destino)
+        Atual += (Destino - Atual < Passo) ? Destino - Atual : Passo;
+    else if (Atual > Destino)
+        Atual -= (Atual - Destino < Passo) ? Atual - Destino : Passo;
+    PulsoAtual = Atual;
+    OCR1B = Atual;
 }
 
 void IniciaTimerServo(uint16_t Inicial)
@@ -96,11 +85,13 @@ void IniciaTimerServo(uint16_t Inicial)
         TCNT1 = 0;
         PulsoAtual = Inicial;
         PulsoDestino = Inicial;
-        PulsoAlto = false;
-        OCR1A = 100;
-        TIFR1 = _BV(OCF1A);
-        TIMSK1 = _BV(OCIE1A);
-        TCCR1B = _BV(CS11);
+        ICR1 = PeriodoServo - 1;
+        OCR1B = Inicial;
+        TCCR1A = _BV(COM1B1) | _BV(WGM11);
+        TCCR1B = _BV(WGM13) | _BV(WGM12);
+        TIFR1 = _BV(TOV1);
+        TIMSK1 = _BV(TOIE1);
+        TCCR1B |= _BV(CS11);
     }
 }
 char BufferSerial[32];
@@ -304,7 +295,7 @@ void MoveCancelaInicializacao(uint16_t Destino)
     {
         ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { Chegou = (PulsoAtual == Destino); }
     } while (!Chegou);
-    delay(20);
+    delay(40); // Aguarda a transferencia do OCR1B e o pulso final.
 }
 
 void InicializaCancela()
