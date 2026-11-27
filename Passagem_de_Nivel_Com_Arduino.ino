@@ -110,40 +110,35 @@ void PrintaContagemRegressiva()
 
 void PrintaValores()
 {
-    Serial.println("---------COMANDOS---------");
+    Serial.println("---------------COMANDOS------------------");
     PrintaTempo();
     PrintaTempoPiscaLed();
     PrintaTempoPosCancela();
     PrintaTempoCancelaLevantada();
-    Serial.print(F("Cancela+="));
-    Serial.print(CancelaMais);
-    Serial.print(F("% | Abaixada: "));
-    Serial.print(map(CancelaMais, 0, 100, 90, 180));
-    Serial.println(F(" graus"));
-    Serial.print(F("Cancela-="));
-    Serial.print(CancelaMenos);
-    Serial.print(F("% | Levantada: "));
-    Serial.print(map(CancelaMenos, 0, 100, 90, 0));
-    Serial.println(F(" graus"));
-    Serial.print(F("VelocidadeCancela="));
-    Serial.print(VelocidadeCancela);
-    Serial.println(F("%"));
+    Serial.print(F("Cancela+="));Serial.println(CancelaMais);
+    //Serial.print(F("% | Abaixada: "));
+    //Serial.print(map(CancelaMais, 0, 100, 90, 180));
+    //Serial.println(F(" graus"));
+    Serial.print(F("Cancela-="));Serial.println(CancelaMenos);
+    //Serial.print(F("% | Levantada: "));
+    //Serial.print(map(CancelaMenos, 0, 100, 90, 0));
+    //Serial.println(F(" graus"));
+    Serial.print(F("VelocidadeCancela="));Serial.print(VelocidadeCancela);Serial.println(F("%"));
     Serial.println("-----------------------------------------");
-    /*
-    Serial.print(F("Angulo comandado="));
-    Serial.print(AnguloAtual);
-    Serial.println(F(" graus"));
-    */
-    Serial.print(F("Sensor1 = porta "));
-    Serial.print(Sensor1);
-    Serial.print(F(" | Sensor2 = porta "));
-    Serial.println(Sensor2);
-    Serial.print(F("LedCruzamentoVermelho1 = porta ")); Serial.print(LedCruzamentoVermelho1);
-    Serial.print(F(" | LedCruzamentoVermelho2 = porta ")); Serial.println(LedCruzamentoVermelho2);
-    Serial.print(F("LedSinaleiroVermelho = porta ")); Serial.print(LedSinaleiroVermelho);
-    Serial.print(F(" | LedSinaleiroVerde = porta ")); Serial.println(LedSinaleiroVerde);
-    Serial.print(F("Servo = porta ")); Serial.println(ServoCancela);
-    Serial.println();
+}
+
+void PrintaConfiguracaoPorta()
+{
+    Serial.println("---------CONFIGURAÇÃO DAS PORTAS---------");
+    Serial.print("LedCruzamentoVermelho1 = porta "); Serial.println(LedCruzamentoVermelho1);
+    Serial.print("LedCruzamentoVermelho2 = porta "); Serial.println(LedCruzamentoVermelho2);
+    Serial.print("LedSinaleiroVermelho   = porta "); Serial.println(LedSinaleiroVermelho);
+    Serial.print("ledSinaleiroVerde      = porta "); Serial.println(LedSinaleiroVerde);
+    Serial.print("Servo                  = porta "); Serial.println(ServoCancela);
+    Serial.print("Sensor1                = porta ");Serial.println(Sensor1);
+    Serial.print("Sensor2                = porta ");Serial.println(Sensor2);
+    
+    Serial.println("-----------------------------------------");
 }
 
 void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
@@ -315,11 +310,11 @@ void InicializaCancela()
     Cancela.attach(ServoCancela);
     delay(1000);
 
-    Serial.println(F("Fechando cancela..."));
+    Serial.println(F("Abrindo cancela..."));
     MoveCancelaInicializacao(Fechada);
     delay(500);
 
-    Serial.println(F("Abrindo cancela..."));
+    Serial.println(F("Fechando cancela..."));
     MoveCancelaInicializacao(Aberta);
     TAnteriorServo = millis();
     CancelaLevantada = false;
@@ -370,6 +365,7 @@ void setup()
     CancelaMais = LePercentual(EnderecoCancelaMais);
     CancelaMenos = LePercentual(EnderecoCancelaMenos);
     VelocidadeCancela = LePercentual(EnderecoVelocidadeCancela);
+    PrintaConfiguracaoPorta();
     InicializaCancela();
     PrintaValores();
 }
