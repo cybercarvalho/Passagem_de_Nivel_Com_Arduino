@@ -1,5 +1,6 @@
 #include <EEPROM.h>
-#include <Servo.h>
+#include <avr/interrupt.h>
+#include <util/atomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,17 +19,90 @@
 #define EnderecoIdentificadorPisca 7
 #define IdentificadorPisca 0xA5
 
-Servo Cancela;
+
 bool PassagemAtiva = false;
 int UltimoTempoRestante = -1;
 bool SensorAnterior = false;
 unsigned long TAgora = 0, TAnterior1 = 0, TAnterior2 = 0;
-unsigned long TAnteriorSerial = 0, TAnteriorServo = 0;
+unsigned long TAnteriorSerial = 0;
 unsigned long TPrint = 5000;
 unsigned int TempoEspera = 10;
 uint16_t TempoPiscaLed = 250;
 byte CancelaMais = 50, CancelaMenos = 50, VelocidadeCancela = 50;
-int AnguloAtual = 90, AnguloDestino = 90;
+// Timer1: 16 MHz / 8 = 2 MHz (0,5 us por tick).
+const uint16_t PeriodoServo = 40000;
+const uint16_t PulsoMinimo = 1088;
+const uint16_t PulsoMaximo = 4800;
+const uint16_t PulsoCentro = 2944;
+volatile uint16_t PulsoAtual = PulsoCentro;
+volatile uint16_t PulsoDestino = PulsoCentro;
+volatile uint16_t PassoServo = 8;
+volatile bool PulsoAlto = false;
+
+uint16_t PulsoCancela(bool Aberta)
+{
+    uint16_t Deslocamento = (1856UL * (Aberta ? CancelaMais : CancelaMenos)) / 100;
+    return Aberta ? PulsoCentro + Deslocamento : PulsoCentro - Deslocamento;
+}
+
+void DefineDestinoServo(uint16_t Destino)
+{
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { PulsoDestino = Destino; }
+}
+
+void AtualizaVelocidadeServo()
+{
+    // 0%: 4 ticks/quadro; 100%: 104 ticks/quadro.
+    // Aproximadamente 18,56 s a 0,72 s para o curso completo.
+    uint16_t Passo = 4 + VelocidadeCancela;
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { PassoServo = Passo; }
+}
+
+// D7 = PD7 no ATmega328P. Compare A agenda as duas bordas.
+ISR(TIMER1_COMPA_vect)
+{
+    if (PulsoAlto)
+    {
+        PORTD &= ~_BV(PD7);
+        OCR1A += PeriodoServo - PulsoAtual;
+        PulsoAlto = false;
+    }
+    else
+    {
+        uint16_t Atual = PulsoAtual;
+        uint16_t Destino = PulsoDestino;
+        uint16_t Passo = PassoServo;
+        if (Atual < Destino)
+            Atual += (Destino - Atual < Passo) ? Destino - Atual : Passo;
+        else if (Atual > Destino)
+            Atual -= (Atual - Destino < Passo) ? Atual - Destino : Passo;
+        PulsoAtual = Atual;
+        PORTD |= _BV(PD7);
+        OCR1A += Atual;
+        PulsoAlto = true;
+    }
+}
+
+void IniciaTimerServo(uint16_t Inicial)
+{
+    pinMode(ServoCancela, OUTPUT);
+    digitalWrite(ServoCancela, LOW);
+    AtualizaVelocidadeServo();
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+    {
+        TCCR1A = 0;
+        TCCR1B = 0;
+        TIMSK1 = 0;
+        TCNT1 = 0;
+        PulsoAtual = Inicial;
+        PulsoDestino = Inicial;
+        PulsoAlto = false;
+        OCR1A = 100;
+        TIFR1 = _BV(OCF1A);
+        TIMSK1 = _BV(OCIE1A);
+        TCCR1B = _BV(CS11);
+    }
+}
 char BufferSerial[32];
 byte IndiceSerial = 0;
 bool BufferInvalido = false;
@@ -134,9 +208,11 @@ void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
     Valor = (byte)Novo;
     EEPROM.update(Endereco, Valor);
     if (Endereco == EnderecoCancelaMais)
-        AnguloDestino = map(CancelaMais, 0, 100, 90, 180);
+        DefineDestinoServo(PulsoCancela(true));
     else if (Endereco == EnderecoCancelaMenos)
-        AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
+        DefineDestinoServo(PulsoCancela(false));
+    else if (Endereco == EnderecoVelocidadeCancela)
+        AtualizaVelocidadeServo();
     Serial.println(F("Configuracao gravada!"));
     if (!PassagemAtiva) PrintaValores();
 }
@@ -219,40 +295,25 @@ void TrataSerial()
     }
 }
 
-void TrataCancela()
+// Aguarda somente durante o autoteste; o Timer1 continua gerando pulsos.
+void MoveCancelaInicializacao(uint16_t Destino)
 {
-    unsigned long IntervaloServo = map(VelocidadeCancela, 0, 100, 100, 4);
-    if (AnguloAtual != AnguloDestino && Timer(IntervaloServo, &TAnteriorServo))
+    DefineDestinoServo(Destino);
+    bool Chegou;
+    do
     {
-        if (AnguloAtual < AnguloDestino) AnguloAtual++;
-        else AnguloAtual--;
-        Cancela.write(AnguloAtual);
-    }
-}
-
-// Usa a mesma rotina de movimento do loop nos dois sentidos.
-void MoveCancelaInicializacao(int Destino)
-{
-    AnguloDestino = Destino;
-    TAgora = millis();
-    TAnteriorServo = TAgora;
-    while (AnguloAtual != AnguloDestino)
-    {
-        TAgora = millis();
-        TrataCancela();
-    }
+        ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { Chegou = (PulsoAtual == Destino); }
+    } while (!Chegou);
+    delay(20);
 }
 
 void InicializaCancela()
 {
-    int Aberta = map(CancelaMais, 0, 100, 90, 180);
-    int Fechada = map(CancelaMenos, 0, 100, 90, 0);
+    uint16_t Aberta = PulsoCancela(true);
+    uint16_t Fechada = PulsoCancela(false);
 
     Serial.println(F("Inicializando cancela..."));
-    AnguloAtual = Aberta;
-    AnguloDestino = Aberta;
-    Cancela.write(AnguloAtual);
-    Cancela.attach(ServoCancela);
+    IniciaTimerServo(Aberta);
     delay(1000);
 
     Serial.println(F("Fechando cancela..."));
@@ -261,7 +322,6 @@ void InicializaCancela()
 
     Serial.println(F("Abrindo cancela..."));
     MoveCancelaInicializacao(Aberta);
-    TAnteriorServo = millis();
     Serial.println(F("Cancela inicializada!"));
 }
 
@@ -316,7 +376,7 @@ void loop()
             PassagemAtiva = true;
             UltimoTempoRestante = -1;
             Serial.println(F("Trem detectado!"));
-            AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
+            DefineDestinoServo(PulsoCancela(false));
             digitalWrite(LedSinaleiroVerde, LOW);
             digitalWrite(LedSinaleiroVermelho3, HIGH);
             digitalWrite(LedCruzamentoVermelho1, HIGH);
@@ -343,14 +403,13 @@ void loop()
             PassagemAtiva = false;
             TAnteriorSerial = TAgora;
             Serial.println(F("Passagem liberada!"));
-            AnguloDestino = map(CancelaMais, 0, 100, 90, 180);
+            DefineDestinoServo(PulsoCancela(true));
             digitalWrite(LedCruzamentoVermelho1, LOW);
             digitalWrite(LedCruzamentoVermelho2, LOW);
             digitalWrite(LedSinaleiroVermelho3, LOW);
             digitalWrite(LedSinaleiroVerde, HIGH);
         }
     }
-    TrataCancela();
     // Atualiza o Monitor Serial a cada 5000 ms.
     if (!PassagemAtiva && Timer(TPrint, &TAnteriorSerial)) PrintaValores();
 }
