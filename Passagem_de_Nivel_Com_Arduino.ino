@@ -37,6 +37,8 @@ uint16_t TempoPosCancela = 5;
 uint16_t TempoCancelaLevantada = 2;
 unsigned long TAnteriorLeds = 0;
 int UltimoTempoRestante = -1;
+int UltimoTempoCancelaLevantada = -1;
+int UltimoTempoLeds = -1;
 bool SensorAnterior = false;
 unsigned long TAgora = 0, TAnterior1 = 0, TAnterior2 = 0;
 unsigned long TAnteriorSerial = 0, TAnteriorServo = 0;
@@ -106,6 +108,20 @@ void PrintaContagemRegressiva()
     {
         UltimoTempoRestante = Restante;
         Serial.print(F("Tempo restante = "));
+        Serial.print(Restante);
+        Serial.println(F("s"));
+    }
+}
+
+void PrintaTempoRestante(const __FlashStringHelper *Mensagem, uint16_t Tempo, unsigned long Inicio, int &Ultimo)
+{
+    unsigned long Total = Tempo * 1000UL;
+    unsigned long Decorrido = millis() - Inicio;
+    int Restante = (Decorrido >= Total) ? 0 : (Total - Decorrido + 999UL) / 1000UL;
+    if (Restante != Ultimo)
+    {
+        Ultimo = Restante;
+        Serial.print(Mensagem);
         Serial.print(Restante);
         Serial.println(F("s"));
     }
@@ -487,10 +503,9 @@ void loop()
             {
                 CancelaLevantada = true;
                 TAnteriorCancelaLevantada = millis();
-                Serial.print(F("Cancela levantada: tempo minimo = "));
-                Serial.print(TempoCancelaLevantada);
-                Serial.println(F("s"));
+                UltimoTempoCancelaLevantada = -1;
             }
+            PrintaTempoRestante(F("Tempo cancela levantada restante = "), TempoCancelaLevantada, TAnteriorCancelaLevantada, UltimoTempoCancelaLevantada);
             if (!SensorAtivo &&
                 millis() - TAnterior2 >= TempoEspera * 1000UL &&
                 millis() - TAnteriorCancelaLevantada >= max(40UL, TempoCancelaLevantada * 1000UL))
@@ -504,12 +519,19 @@ void loop()
     }
     if (PassagemAtiva && DescendoCancela && AnguloAtual == Abaixada)
     {
+        bool JaAguardandoLeds = AguardandoLeds;
         if (!AguardandoLeds)
         {
             AguardandoLeds = true;
             TAnteriorLeds = millis();
+            UltimoTempoLeds = -1;
+            PrintaTempoRestante(F("Tempo LEDs restante = "), TempoPosCancela, TAnteriorLeds, UltimoTempoLeds);
         }
-        else if (millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
+        else
+        {
+            PrintaTempoRestante(F("Tempo LEDs restante = "), TempoPosCancela, TAnteriorLeds, UltimoTempoLeds);
+        }
+        if (JaAguardandoLeds && millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
         {
             PassagemAtiva = false;
             DescendoCancela = false;
