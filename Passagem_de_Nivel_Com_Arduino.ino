@@ -118,12 +118,12 @@ void PrintaValores()
     PrintaTempoCancelaLevantada();
     Serial.print(F("Cancela+="));
     Serial.print(CancelaMais);
-    Serial.print(F("% | Aberta: "));
+    Serial.print(F("% | Abaixada: "));
     Serial.print(map(CancelaMais, 0, 100, 90, 180));
     Serial.println(F(" graus"));
     Serial.print(F("Cancela-="));
     Serial.print(CancelaMenos);
-    Serial.print(F("% | Fechada: "));
+    Serial.print(F("% | Levantada: "));
     Serial.print(map(CancelaMenos, 0, 100, 90, 0));
     Serial.println(F(" graus"));
     Serial.print(F("VelocidadeCancela="));
@@ -323,8 +323,7 @@ void InicializaCancela()
     Serial.println(F("Abrindo cancela..."));
     MoveCancelaInicializacao(Aberta);
     TAnteriorServo = millis();
-    CancelaLevantada = true;
-    TAnteriorCancelaLevantada = millis();
+    CancelaLevantada = false;
     Serial.println(F("Cancela inicializada!"));
 }
 
@@ -383,25 +382,22 @@ void loop()
     TAgora = millis();
     bool SensorAtivo = (digitalRead(Sensor1) == LOW) ||
                        (digitalRead(Sensor2) == LOW);
+    int Levantada = map(CancelaMenos, 0, 100, 90, 0);
+    int Abaixada = map(CancelaMais, 0, 100, 90, 180);
+
     if (SensorAtivo)
     {
         TAnterior2 = TAgora;
-        if (AbrindoCancela || AguardandoLeds)
-        {
-            FechamentoPendente = true;
-            UltimoTempoRestante = -1;
-        }
+        if (AbrindoCancela) FechamentoPendente = true;
         if (!PassagemAtiva)
         {
             PassagemAtiva = true;
+            AbrindoCancela = false;
+            FechamentoPendente = false;
+            AguardandoLeds = false;
+            CancelaLevantada = false;
             UltimoTempoRestante = -1;
             Serial.println(F("Trem detectado!"));
-            if (CancelaLevantada && millis() - TAnteriorCancelaLevantada < max(40UL, TempoCancelaLevantada * 1000UL))
-            {
-                AbrindoCancela = true;
-                FechamentoPendente = true;
-            }
-            else AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
             digitalWrite(LedSinaleiroVerde, LOW);
             digitalWrite(LedSinaleiroVermelho, HIGH);
             digitalWrite(LedCruzamentoVermelho1, HIGH);
@@ -415,6 +411,7 @@ void loop()
         }
     }
     SensorAnterior = SensorAtivo;
+
     if (PassagemAtiva)
     {
         if (Timer(TempoPiscaLed, &TAnterior1))
@@ -422,35 +419,14 @@ void loop()
             digitalWrite(LedCruzamentoVermelho1, !digitalRead(LedCruzamentoVermelho1));
             digitalWrite(LedCruzamentoVermelho2, !digitalRead(LedCruzamentoVermelho1));
         }
-        if (!AbrindoCancela)
-        {
-            PrintaContagemRegressiva();
-            if (!SensorAtivo && AnguloAtual == map(CancelaMenos, 0, 100, 90, 0) &&
-                TAgora - TAnterior2 >= TempoEspera * 1000UL)
-            {
-                AbrindoCancela = true;
-                CancelaLevantada = false;
-                AnguloDestino = map(CancelaMais, 0, 100, 90, 180);
-                Serial.println(F("Abrindo cancela..."));
-            }
-        }
+        AnguloDestino = AbrindoCancela ? Abaixada : Levantada;
     }
-    // Durante a abertura, nenhuma nova deteccao inverte o movimento.
-    if (PassagemAtiva)
-        AnguloDestino = AbrindoCancela ? map(CancelaMais, 0, 100, 90, 180) :
-                                        map(CancelaMenos, 0, 100, 90, 0);
     TrataCancela();
 
-    if (PassagemAtiva && AbrindoCancela)
+    if (PassagemAtiva && !AbrindoCancela)
     {
-        int Aberta = map(CancelaMais, 0, 100, 90, 180);
-        AnguloDestino = Aberta;
-        if (AnguloAtual != Aberta)
-        {
-            AguardandoLeds = false;
-            CancelaLevantada = false;
-        }
-        else
+        PrintaContagemRegressiva();
+        if (AnguloAtual == Levantada)
         {
             if (!CancelaLevantada)
             {
@@ -460,30 +436,35 @@ void loop()
                 Serial.print(TempoCancelaLevantada);
                 Serial.println(F("s"));
             }
+            if (!SensorAtivo &&
+                millis() - TAnterior2 >= TempoEspera * 1000UL &&
+                millis() - TAnteriorCancelaLevantada >= max(40UL, TempoCancelaLevantada * 1000UL))
+            {
+                AbrindoCancela = true;
+                CancelaLevantada = false;
+                AnguloDestino = Abaixada;
+                Serial.println(F("Abaixando cancela..."));
+            }
+        }
+    }
+    if (PassagemAtiva && AbrindoCancela && AnguloAtual == Abaixada)
+    {
         if (FechamentoPendente)
         {
-            if (millis() - TAnteriorCancelaLevantada >= max(40UL, TempoCancelaLevantada * 1000UL))
-            {
-                FechamentoPendente = false;
-                CancelaLevantada = false;
-                AbrindoCancela = false;
-                AguardandoLeds = false;
-                UltimoTempoRestante = -1;
-                TAnterior2 = millis();
-                AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
-                Serial.println(F("Nova deteccao: fechando cancela."));
-            }
+            FechamentoPendente = false;
+            AbrindoCancela = false;
+            AguardandoLeds = false;
+            CancelaLevantada = false;
+            UltimoTempoRestante = -1;
+            TAnterior2 = millis();
+            AnguloDestino = Levantada;
         }
         else if (!AguardandoLeds)
         {
             AguardandoLeds = true;
             TAnteriorLeds = millis();
-            Serial.print(F("Cancela aberta: aguardando "));
-            Serial.print(TempoPosCancela);
-            Serial.println(F("s para liberar os LEDs."));
         }
-        else if (millis() - TAnteriorLeds >= TempoPosCancela * 1000UL &&
-                 millis() - TAnteriorCancelaLevantada >= TempoCancelaLevantada * 1000UL)
+        else if (millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
         {
             PassagemAtiva = false;
             AbrindoCancela = false;
@@ -495,8 +476,6 @@ void loop()
             digitalWrite(LedSinaleiroVerde, HIGH);
             Serial.println(F("Passagem liberada!"));
         }
-        }
     }
-    // Atualiza o Monitor Serial a cada 5000 ms.
     if (!PassagemAtiva && Timer(TPrint, &TAnteriorSerial)) PrintaValores();
 }
