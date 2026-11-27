@@ -370,11 +370,11 @@ void InicializaCancela()
     Cancela.attach(ServoCancela);
     delay(1000);
 
-    Serial.println(F("Abrindo cancela..."));
+    Serial.println(Inversao ? F("Abaixando cancela...") : F("Levantando cancela..."));
     MoveCancelaInicializacao(Fechada);
     delay(500);
 
-    Serial.println(F("Fechando cancela..."));
+    Serial.println(Inversao ? F("Levantando cancela...") : F("Abaixando cancela..."));
     MoveCancelaInicializacao(Aberta);
     TAnteriorServo = millis();
     CancelaLevantada = false;
@@ -459,7 +459,7 @@ void loop()
             CancelaLevantada = false;
             UltimoTempoRestante = -1;
             AnguloDestino = Levantada;
-            Serial.println(F("Nova deteccao: invertendo para subida."));
+            Serial.println(Inversao ? F("Nova deteccao: invertendo para descida.") : F("Nova deteccao: invertendo para subida."));
         }
         if (!PassagemAtiva)
         {
@@ -469,6 +469,7 @@ void loop()
             CancelaLevantada = false;
             UltimoTempoRestante = -1;
             Serial.println(F("Trem detectado!"));
+            Serial.println(Inversao ? F("Abaixando cancela...") : F("Levantando cancela..."));
             digitalWrite(LedSinaleiroVerde, LOW);
             digitalWrite(LedSinaleiroVermelho, HIGH);
             digitalWrite(LedCruzamentoVermelho1, HIGH);
@@ -513,7 +514,7 @@ void loop()
                 DescendoCancela = true;
                 CancelaLevantada = false;
                 AnguloDestino = Abaixada;
-                Serial.println(F("Abaixando cancela..."));
+                Serial.println(Inversao ? F("Levantando cancela...") : F("Abaixando cancela..."));
             }
         }
     }
