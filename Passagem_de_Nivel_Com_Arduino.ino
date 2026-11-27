@@ -84,8 +84,8 @@ void PrintaContagemRegressiva()
 }
 
 void PrintaValores()
-{
-    Serial.println("---------COMANDOS---------");
+{   
+    Serial.println("----------------COMANDOS-----------------");
     PrintaTempo();
     PrintaTempoPiscaLed();
     Serial.print(F("Cancela+="));
@@ -102,21 +102,23 @@ void PrintaValores()
     Serial.print(VelocidadeCancela);
     Serial.println(F("%"));
     Serial.println("-----------------------------------------");
-    /*
-    Serial.print(F("Angulo comandado="));
-    Serial.print(AnguloAtual);
-    Serial.println(F(" graus"));
-    */
-    Serial.print(F("Sensor1 = porta "));
-    Serial.print(Sensor1);
-    Serial.print(F(" | Sensor2 = porta "));
-    Serial.println(Sensor2);
-    Serial.print(F("LedCruzamentoVermelho1 = porta ")); Serial.print(LedCruzamentoVermelho1);
-    Serial.print(F(" | LedCruzamentoVermelho2 = porta ")); Serial.println(LedCruzamentoVermelho2);
-    Serial.print(F("LedSinaleiroVermelho3 = porta ")); Serial.print(LedSinaleiroVermelho3);
-    Serial.print(F(" | LedSinaleiroVerde = porta ")); Serial.println(LedSinaleiroVerde);
-    Serial.print(F("Servo = porta ")); Serial.println(ServoCancela);
-    Serial.println();
+}
+void PrintaConfiguracaoPortas()
+{
+    
+    Serial.println("----------------CONFIGURAÇÃO DAS PORTAS-------------------------");
+    Serial.print(F("LedCruzamentoVermelho1 = porta ")); Serial.println(LedCruzamentoVermelho1);
+    Serial.print(F("LedCruzamentoVermelho2 = porta ")); Serial.println(LedCruzamentoVermelho2);
+    Serial.print(F("LedSinaleiroVermelho   = porta ")); Serial.println(LedSinaleiroVermelho3);
+    Serial.print(F("LedSinaleiroVerde      = porta ")); Serial.println(LedSinaleiroVerde);
+    Serial.print(F("Servo                  = porta ")); Serial.println(ServoCancela);
+    Serial.print("Sensor1                = porta ");Serial.println(Sensor1);
+    Serial.print("Sensor2                = porta ");Serial.println(Sensor2);
+    
+   
+    
+    Serial.println("----------------------------------------------------------------");
+    delay(10000);
 }
 
 void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
@@ -293,8 +295,10 @@ void setup()
     CancelaMais = LePercentual(EnderecoCancelaMais);
     CancelaMenos = LePercentual(EnderecoCancelaMenos);
     VelocidadeCancela = LePercentual(EnderecoVelocidadeCancela);
+    PrintaConfiguracaoPortas();
     InicializaCancela();
-    PrintaValores();
+    
+    //PrintaValores();
 }
 
 void loop()
