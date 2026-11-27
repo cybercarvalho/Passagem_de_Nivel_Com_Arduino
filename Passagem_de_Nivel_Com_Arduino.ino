@@ -24,6 +24,7 @@
 Servo Cancela;
 bool PassagemAtiva = false;
 bool AbrindoCancela = false;
+bool FechamentoPendente = false;
 bool AguardandoLeds = false;
 uint16_t TempoPosCancela = 5;
 unsigned long TAnteriorLeds = 0;
@@ -347,10 +348,9 @@ void loop()
         TAnterior2 = TAgora;
         if (AbrindoCancela || AguardandoLeds)
         {
-            AbrindoCancela = false;
-            AguardandoLeds = false;
+            if (!FechamentoPendente) AguardandoLeds = false;
+            FechamentoPendente = true;
             UltimoTempoRestante = -1;
-            AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
         }
         if (!PassagemAtiva)
         {
@@ -381,7 +381,8 @@ void loop()
         if (!AbrindoCancela)
         {
             PrintaContagemRegressiva();
-            if (!SensorAtivo && TAgora - TAnterior2 >= TempoEspera * 1000UL)
+            if (!SensorAtivo && AnguloAtual == map(CancelaMenos, 0, 100, 90, 0) &&
+                TAgora - TAnterior2 >= TempoEspera * 1000UL)
             {
                 AbrindoCancela = true;
                 AnguloDestino = map(CancelaMais, 0, 100, 90, 180);
@@ -389,14 +390,37 @@ void loop()
             }
         }
     }
+    // Durante a abertura, nenhuma nova deteccao inverte o movimento.
+    if (PassagemAtiva)
+        AnguloDestino = AbrindoCancela ? map(CancelaMais, 0, 100, 90, 180) :
+                                        map(CancelaMenos, 0, 100, 90, 0);
     TrataCancela();
 
-    if (PassagemAtiva && AbrindoCancela && !SensorAtivo)
+    if (PassagemAtiva && AbrindoCancela)
     {
         int Aberta = map(CancelaMais, 0, 100, 90, 180);
         AnguloDestino = Aberta;
         if (AnguloAtual != Aberta)
             AguardandoLeds = false;
+        else if (FechamentoPendente)
+        {
+            // Aguarda pelo menos um quadro do Servo.h antes de inverter.
+            if (!AguardandoLeds)
+            {
+                AguardandoLeds = true;
+                TAnteriorLeds = millis();
+            }
+            else if (millis() - TAnteriorLeds >= 40UL)
+            {
+                FechamentoPendente = false;
+                AbrindoCancela = false;
+                AguardandoLeds = false;
+                UltimoTempoRestante = -1;
+                TAnterior2 = millis();
+                AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
+                Serial.println(F("Nova deteccao: fechando cancela."));
+            }
+        }
         else if (!AguardandoLeds)
         {
             AguardandoLeds = true;
