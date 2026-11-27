@@ -13,7 +13,8 @@
 #define EnderecoEEPROM 0
 #define EnderecoGiro_A 2
 #define EnderecoGiro_B 3
-#define EnderecoVelocidadeCancela 4
+#define EnderecoVelocidade_A 4
+#define EnderecoVelocidade_B 15
 #define EnderecoTempoPiscaLed 5
 #define EnderecoIdentificadorPisca 7
 #define IdentificadorPisca 0xA5
@@ -42,7 +43,7 @@ unsigned long TAnteriorSerial = 0, TAnteriorServo = 0;
 unsigned long TPrint = 5000;
 unsigned int TempoEspera = 10;
 uint16_t TempoPiscaLed = 250;
-byte Giro_A = 50, Giro_B = 50, VelocidadeCancela = 50;
+byte Giro_A = 50, Giro_B = 50, Velocidade_A = 50, Velocidade_B = 50;
 int AnguloAtual = 90, AnguloDestino = 90;
 char BufferSerial[32];
 byte IndiceSerial = 0;
@@ -136,7 +137,8 @@ void PrintaValores()
     //Serial.print(F("% | Levantada: "));
     //Serial.print(map(Giro_B, 0, 100, 90, 0));
     //Serial.println(F(" graus"));
-    Serial.print(F("VelocidadeCancela="));Serial.print(VelocidadeCancela);Serial.println(F("%"));
+    Serial.print(F("Velocidade_A="));Serial.print(Velocidade_A);Serial.println(F("%"));
+    Serial.print(F("Velocidade_B="));Serial.print(Velocidade_B);Serial.println(F("%"));
     Serial.println("-----------------------------------------");
 }
 
@@ -206,13 +208,16 @@ void TrataComando()
     if (strcmp(BufferSerial, "TempoPiscaLed?") == 0) { PrintaTempoPiscaLed(); return; }
     if (strcmp(BufferSerial, "Giro_A?") == 0) { Serial.println(Giro_A); return; }
     if (strcmp(BufferSerial, "Giro_B?") == 0) { Serial.println(Giro_B); return; }
-    if (strcmp(BufferSerial, "VelocidadeCancela?") == 0) { Serial.println(VelocidadeCancela); return; }
+    if (strcmp(BufferSerial, "Velocidade_A?") == 0) { Serial.println(Velocidade_A); return; }
+    if (strcmp(BufferSerial, "Velocidade_B?") == 0) { Serial.println(Velocidade_B); return; }
     if (strncmp(BufferSerial, "Giro_A=", 7) == 0)
         GravaPercentual(BufferSerial + 7, Giro_A, EnderecoGiro_A);
     else if (strncmp(BufferSerial, "Giro_B=", 7) == 0)
         GravaPercentual(BufferSerial + 7, Giro_B, EnderecoGiro_B);
-    else if (strncmp(BufferSerial, "VelocidadeCancela=", 18) == 0)
-        GravaPercentual(BufferSerial + 18, VelocidadeCancela, EnderecoVelocidadeCancela);
+    else if (strncmp(BufferSerial, "Velocidade_A=", 13) == 0)
+        GravaPercentual(BufferSerial + 13, Velocidade_A, EnderecoVelocidade_A);
+    else if (strncmp(BufferSerial, "Velocidade_B=", 13) == 0)
+        GravaPercentual(BufferSerial + 13, Velocidade_B, EnderecoVelocidade_B);
     else if (strncmp(BufferSerial, "TempoCancelaLevantada=", 22) == 0)
     {
         char *Fim;
@@ -312,7 +317,9 @@ void TrataSerial()
 
 void TrataCancela()
 {
-    unsigned long IntervaloServo = map(VelocidadeCancela, 0, 100, 100, 4);
+    // A velocidade acompanha o destino angular, inclusive com Inversao.
+    byte Velocidade = (AnguloDestino == map(Giro_A, 0, 100, 90, 180)) ? Velocidade_A : Velocidade_B;
+    unsigned long IntervaloServo = map(Velocidade, 0, 100, 100, 4);
     if (AnguloAtual != AnguloDestino && Timer(IntervaloServo, &TAnteriorServo))
     {
         if (AnguloAtual < AnguloDestino) AnguloAtual++;
@@ -401,7 +408,13 @@ void setup()
     }
     Giro_A = LePercentual(EnderecoGiro_A);
     Giro_B = LePercentual(EnderecoGiro_B);
-    VelocidadeCancela = LePercentual(EnderecoVelocidadeCancela);
+    Velocidade_A = LePercentual(EnderecoVelocidade_A);
+    Velocidade_B = EEPROM.read(EnderecoVelocidade_B);
+    if (Velocidade_B > 100)
+    {
+        Velocidade_B = Velocidade_A;
+        EEPROM.update(EnderecoVelocidade_B, Velocidade_B);
+    }
     byte ValorInversao = EEPROM.read(EnderecoInversao);
     Inversao = ValorInversao == 1;
     if (ValorInversao > 1) EEPROM.update(EnderecoInversao, 0);
