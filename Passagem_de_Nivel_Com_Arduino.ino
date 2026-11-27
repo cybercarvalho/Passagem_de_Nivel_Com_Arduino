@@ -7,7 +7,7 @@
 #define Sensor2 9
 #define LedCruzamentoVermelho1 3
 #define LedCruzamentoVermelho2 4
-#define LedSinaleiroVermelho3 5
+#define LedSinaleiroVermelho 5
 #define LedSinaleiroVerde 6
 #define ServoCancela 7
 #define EnderecoEEPROM 0
@@ -113,7 +113,7 @@ void PrintaValores()
     Serial.println(Sensor2);
     Serial.print(F("LedCruzamentoVermelho1 = porta ")); Serial.print(LedCruzamentoVermelho1);
     Serial.print(F(" | LedCruzamentoVermelho2 = porta ")); Serial.println(LedCruzamentoVermelho2);
-    Serial.print(F("LedSinaleiroVermelho3 = porta ")); Serial.print(LedSinaleiroVermelho3);
+    Serial.print(F("LedSinaleiroVermelho = porta ")); Serial.print(LedSinaleiroVermelho);
     Serial.print(F(" | LedSinaleiroVerde = porta ")); Serial.println(LedSinaleiroVerde);
     Serial.print(F("Servo = porta ")); Serial.println(ServoCancela);
     Serial.println();
@@ -269,11 +269,11 @@ void setup()
     pinMode(Sensor2, INPUT_PULLUP);
     pinMode(LedCruzamentoVermelho1, OUTPUT);
     pinMode(LedCruzamentoVermelho2, OUTPUT);
-    pinMode(LedSinaleiroVermelho3, OUTPUT);
+    pinMode(LedSinaleiroVermelho, OUTPUT);
     pinMode(LedSinaleiroVerde, OUTPUT);
     digitalWrite(LedCruzamentoVermelho1, LOW);
     digitalWrite(LedCruzamentoVermelho2, LOW);
-    digitalWrite(LedSinaleiroVermelho3, LOW);
+    digitalWrite(LedSinaleiroVermelho, LOW);
     digitalWrite(LedSinaleiroVerde, HIGH);
     Serial.begin(9600);
     Serial.println(F(">>> INICIALIZANDO ARDUINO <<<"));
@@ -314,7 +314,7 @@ void loop()
             Serial.println(F("Trem detectado!"));
             AnguloDestino = map(CancelaMenos, 0, 100, 90, 0);
             digitalWrite(LedSinaleiroVerde, LOW);
-            digitalWrite(LedSinaleiroVermelho3, HIGH);
+            digitalWrite(LedSinaleiroVermelho, HIGH);
             digitalWrite(LedCruzamentoVermelho1, HIGH);
             digitalWrite(LedCruzamentoVermelho2, LOW);
             TAnterior1 = TAgora;
@@ -342,7 +342,7 @@ void loop()
             AnguloDestino = map(CancelaMais, 0, 100, 90, 180);
             digitalWrite(LedCruzamentoVermelho1, LOW);
             digitalWrite(LedCruzamentoVermelho2, LOW);
-            digitalWrite(LedSinaleiroVermelho3, LOW);
+            digitalWrite(LedSinaleiroVermelho, LOW);
             digitalWrite(LedSinaleiroVerde, HIGH);
         }
     }
