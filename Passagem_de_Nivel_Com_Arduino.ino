@@ -6,7 +6,7 @@
 #define Sensor1 8
 #define Sensor2 9
 #define LedCruzamentoVermelho1 3
-#define LedCruzamentoVermelho2 4
+#define LedCruzamentoVermelho2 11
 #define LedSinaleiroVermelho 5
 #define LedSinaleiroVerde 6
 #define ServoCancela 7
