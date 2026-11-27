@@ -26,8 +26,7 @@
 
 Servo Cancela;
 bool PassagemAtiva = false;
-bool AbrindoCancela = false;
-bool FechamentoPendente = false;
+bool DescendoCancela = false;
 bool AguardandoLeds = false;
 bool CancelaLevantada = false;
 unsigned long TAnteriorCancelaLevantada = 0;
@@ -388,12 +387,19 @@ void loop()
     if (SensorAtivo)
     {
         TAnterior2 = TAgora;
-        if (AbrindoCancela) FechamentoPendente = true;
+        if (DescendoCancela)
+        {
+            DescendoCancela = false;
+            AguardandoLeds = false;
+            CancelaLevantada = false;
+            UltimoTempoRestante = -1;
+            AnguloDestino = Levantada;
+            Serial.println(F("Nova deteccao: invertendo para subida."));
+        }
         if (!PassagemAtiva)
         {
             PassagemAtiva = true;
-            AbrindoCancela = false;
-            FechamentoPendente = false;
+            DescendoCancela = false;
             AguardandoLeds = false;
             CancelaLevantada = false;
             UltimoTempoRestante = -1;
@@ -419,11 +425,11 @@ void loop()
             digitalWrite(LedCruzamentoVermelho1, !digitalRead(LedCruzamentoVermelho1));
             digitalWrite(LedCruzamentoVermelho2, !digitalRead(LedCruzamentoVermelho1));
         }
-        AnguloDestino = AbrindoCancela ? Abaixada : Levantada;
+        AnguloDestino = DescendoCancela ? Abaixada : Levantada;
     }
     TrataCancela();
 
-    if (PassagemAtiva && !AbrindoCancela)
+    if (PassagemAtiva && !DescendoCancela)
     {
         PrintaContagemRegressiva();
         if (AnguloAtual == Levantada)
@@ -440,26 +446,16 @@ void loop()
                 millis() - TAnterior2 >= TempoEspera * 1000UL &&
                 millis() - TAnteriorCancelaLevantada >= max(40UL, TempoCancelaLevantada * 1000UL))
             {
-                AbrindoCancela = true;
+                DescendoCancela = true;
                 CancelaLevantada = false;
                 AnguloDestino = Abaixada;
                 Serial.println(F("Abaixando cancela..."));
             }
         }
     }
-    if (PassagemAtiva && AbrindoCancela && AnguloAtual == Abaixada)
+    if (PassagemAtiva && DescendoCancela && AnguloAtual == Abaixada)
     {
-        if (FechamentoPendente)
-        {
-            FechamentoPendente = false;
-            AbrindoCancela = false;
-            AguardandoLeds = false;
-            CancelaLevantada = false;
-            UltimoTempoRestante = -1;
-            TAnterior2 = millis();
-            AnguloDestino = Levantada;
-        }
-        else if (!AguardandoLeds)
+        if (!AguardandoLeds)
         {
             AguardandoLeds = true;
             TAnteriorLeds = millis();
@@ -467,7 +463,7 @@ void loop()
         else if (millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
         {
             PassagemAtiva = false;
-            AbrindoCancela = false;
+            DescendoCancela = false;
             AguardandoLeds = false;
             TAnteriorSerial = millis();
             digitalWrite(LedCruzamentoVermelho1, LOW);
