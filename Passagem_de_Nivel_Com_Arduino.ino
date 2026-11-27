@@ -21,23 +21,23 @@
 #define EnderecoTempoPosCancela 8
 #define EnderecoIdentificadorPosCancela 10
 #define IdentificadorPosCancela 0xA6
-#define EnderecoTempoCancelaLevantada 11
-#define EnderecoIdentificadorCancelaLevantada 13
-#define IdentificadorCancelaLevantada 0xA7
+#define EnderecoTempoCancelaAbaixada 11
+#define EnderecoIdentificadorCancelaAbaixada 13
+#define IdentificadorCancelaAbaixada 0xA7
 #define EnderecoInversao 14
 
 Servo Cancela;
 bool Inversao = false;
 bool PassagemAtiva = false;
-bool DescendoCancela = false;
+bool SubindoCancela = false;
 bool AguardandoLeds = false;
-bool CancelaLevantada = false;
-unsigned long TAnteriorCancelaLevantada = 0;
+bool CancelaAbaixada = false;
+unsigned long TAnteriorCancelaAbaixada = 0;
 uint16_t TempoPosCancela = 5;
-uint16_t TempoCancelaLevantada = 2;
+uint16_t TempoCancelaAbaixada = 2;
 unsigned long TAnteriorLeds = 0;
 int UltimoTempoRestante = -1;
-int UltimoTempoCancelaLevantada = -1;
+int UltimoTempoCancelaAbaixada = -1;
 int UltimoTempoLeds = -1;
 bool SensorAnterior = false;
 unsigned long TAgora = 0, TAnterior1 = 0, TAnterior2 = 0;
@@ -79,10 +79,10 @@ void PrintaTempo()
     Serial.println(F("s"));
 }
 
-void PrintaTempoCancelaLevantada()
+void PrintaTempoCancelaAbaixada()
 {
-    Serial.print(F("TempoCancelaLevantada="));
-    Serial.println(TempoCancelaLevantada);
+    Serial.print(F("TempoCancelaAbaixada="));
+    Serial.println(TempoCancelaAbaixada);
 }
 
 void PrintaTempoPosCancela()
@@ -127,12 +127,12 @@ void PrintaTempoRestante(const __FlashStringHelper *Mensagem, uint16_t Tempo, un
     }
 }
 
-int AnguloLevantada()
+int AnguloAbaixada()
 {
     return Inversao ? map(Giro_A, 0, 100, 90, 180) : map(Giro_B, 0, 100, 90, 0);
 }
 
-int AnguloAbaixada()
+int AnguloLevantada()
 {
     return Inversao ? map(Giro_B, 0, 100, 90, 0) : map(Giro_A, 0, 100, 90, 180);
 }
@@ -143,7 +143,7 @@ void PrintaValores()
     PrintaTempo();
     PrintaTempoPiscaLed();
     PrintaTempoPosCancela();
-    PrintaTempoCancelaLevantada();
+    PrintaTempoCancelaAbaixada();
     Serial.print(F("Inversao="));Serial.println(Inversao ? 1 : 0);
     Serial.print(F("Giro_A="));Serial.println(Giro_A);
     //Serial.print(F("% | Abaixada: "));
@@ -213,12 +213,12 @@ void TrataComando()
         }
         Inversao = BufferSerial[9] == '1';
         EEPROM.update(EnderecoInversao, Inversao ? 1 : 0);
-        AnguloDestino = AnguloAbaixada();
+        AnguloDestino = AnguloLevantada();
         Serial.println(F("Configuracao gravada!"));
         PrintaValores();
         return;
     }
-    if (strcmp(BufferSerial, "TempoCancelaLevantada?") == 0) { PrintaTempoCancelaLevantada(); return; }
+    if (strcmp(BufferSerial, "TempoCancelaAbaixada?") == 0) { PrintaTempoCancelaAbaixada(); return; }
     if (strcmp(BufferSerial, "TempoPosCancela?") == 0) { PrintaTempoPosCancela(); return; }
     if (strcmp(BufferSerial, "Tempo?") == 0) { PrintaTempo(); return; }
     if (strcmp(BufferSerial, "TempoPiscaLed?") == 0) { PrintaTempoPiscaLed(); return; }
@@ -234,21 +234,21 @@ void TrataComando()
         GravaPercentual(BufferSerial + 13, Velocidade_A, EnderecoVelocidade_A);
     else if (strncmp(BufferSerial, "Velocidade_B=", 13) == 0)
         GravaPercentual(BufferSerial + 13, Velocidade_B, EnderecoVelocidade_B);
-    else if (strncmp(BufferSerial, "TempoCancelaLevantada=", 22) == 0)
+    else if (strncmp(BufferSerial, "TempoCancelaAbaixada=", 20) == 0)
     {
         char *Fim;
-        long Novo = strtol(BufferSerial + 22, &Fim, 10);
-        if (Fim != BufferSerial + 22 && *Fim == '\0' && Novo >= 0 && Novo <= 600)
+        long Novo = strtol(BufferSerial + 20, &Fim, 10);
+        if (Fim != BufferSerial + 20 && *Fim == '\0' && Novo >= 0 && Novo <= 600)
         {
-            if (TempoCancelaLevantada != Novo)
+            if (TempoCancelaAbaixada != Novo)
             {
-                TempoCancelaLevantada = (uint16_t)Novo;
-                EEPROM.put(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
+                TempoCancelaAbaixada = (uint16_t)Novo;
+                EEPROM.put(EnderecoTempoCancelaAbaixada, TempoCancelaAbaixada);
             }
             Serial.println(F("Configuracao gravada!"));
-            PrintaTempoCancelaLevantada();
+            PrintaTempoCancelaAbaixada();
         }
-        else Serial.println(F("TempoCancelaLevantada invalido! Use inteiro de 0 a 600."));
+        else Serial.println(F("TempoCancelaAbaixada invalido! Use inteiro de 0 a 600."));
     }
     else if (strncmp(BufferSerial, "TempoPosCancela=", 16) == 0)
     {
@@ -341,7 +341,7 @@ void TrataCancela()
         if (AnguloAtual < AnguloDestino) AnguloAtual++;
         else AnguloAtual--;
         Cancela.write(AnguloAtual);
-        CancelaLevantada = false;
+        CancelaAbaixada = false;
     }
 }
 
@@ -360,8 +360,8 @@ void MoveCancelaInicializacao(int Destino)
 
 void InicializaCancela()
 {
-    int Aberta = AnguloAbaixada();
-    int Fechada = AnguloLevantada();
+    int Aberta = AnguloLevantada();
+    int Fechada = AnguloAbaixada();
 
     Serial.println(F("Inicializando cancela..."));
     AnguloAtual = Aberta;
@@ -370,14 +370,14 @@ void InicializaCancela()
     Cancela.attach(ServoCancela);
     delay(1000);
 
-    Serial.println(Inversao ? F("Abaixando cancela...") : F("Levantando cancela..."));
+    Serial.println(F("Abaixando cancela..."));
     MoveCancelaInicializacao(Fechada);
     delay(500);
 
-    Serial.println(Inversao ? F("Levantando cancela...") : F("Abaixando cancela..."));
+    Serial.println(F("Levantando cancela..."));
     MoveCancelaInicializacao(Aberta);
     TAnteriorServo = millis();
-    CancelaLevantada = false;
+    CancelaAbaixada = false;
     Serial.println(F("Cancela inicializada!"));
 }
 
@@ -415,12 +415,12 @@ void setup()
         EEPROM.put(EnderecoTempoPosCancela, TempoPosCancela);
         EEPROM.update(EnderecoIdentificadorPosCancela, IdentificadorPosCancela);
     }
-    EEPROM.get(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
-    if (EEPROM.read(EnderecoIdentificadorCancelaLevantada) != IdentificadorCancelaLevantada || TempoCancelaLevantada > 600)
+    EEPROM.get(EnderecoTempoCancelaAbaixada, TempoCancelaAbaixada);
+    if (EEPROM.read(EnderecoIdentificadorCancelaAbaixada) != IdentificadorCancelaAbaixada || TempoCancelaAbaixada > 600)
     {
-        TempoCancelaLevantada = 2;
-        EEPROM.put(EnderecoTempoCancelaLevantada, TempoCancelaLevantada);
-        EEPROM.update(EnderecoIdentificadorCancelaLevantada, IdentificadorCancelaLevantada);
+        TempoCancelaAbaixada = 2;
+        EEPROM.put(EnderecoTempoCancelaAbaixada, TempoCancelaAbaixada);
+        EEPROM.update(EnderecoIdentificadorCancelaAbaixada, IdentificadorCancelaAbaixada);
     }
     Giro_A = LePercentual(EnderecoGiro_A);
     Giro_B = LePercentual(EnderecoGiro_B);
@@ -446,30 +446,30 @@ void loop()
     TAgora = millis();
     bool SensorAtivo = (digitalRead(Sensor1) == LOW) ||
                        (digitalRead(Sensor2) == LOW);
-    int Levantada = AnguloLevantada();
     int Abaixada = AnguloAbaixada();
+    int Levantada = AnguloLevantada();
 
     if (SensorAtivo)
     {
         TAnterior2 = TAgora;
-        if (DescendoCancela)
+        if (SubindoCancela)
         {
-            DescendoCancela = false;
+            SubindoCancela = false;
             AguardandoLeds = false;
-            CancelaLevantada = false;
+            CancelaAbaixada = false;
             UltimoTempoRestante = -1;
-            AnguloDestino = Levantada;
-            Serial.println(Inversao ? F("Nova deteccao: invertendo para descida.") : F("Nova deteccao: invertendo para subida."));
+            AnguloDestino = Abaixada;
+            Serial.println(F("Nova deteccao: invertendo para descida."));
         }
         if (!PassagemAtiva)
         {
             PassagemAtiva = true;
-            DescendoCancela = false;
+            SubindoCancela = false;
             AguardandoLeds = false;
-            CancelaLevantada = false;
+            CancelaAbaixada = false;
             UltimoTempoRestante = -1;
             Serial.println(F("Trem detectado!"));
-            Serial.println(Inversao ? F("Abaixando cancela...") : F("Levantando cancela..."));
+            Serial.println(F("Abaixando cancela..."));
             digitalWrite(LedSinaleiroVerde, LOW);
             digitalWrite(LedSinaleiroVermelho, HIGH);
             digitalWrite(LedCruzamentoVermelho1, HIGH);
@@ -491,34 +491,34 @@ void loop()
             digitalWrite(LedCruzamentoVermelho1, !digitalRead(LedCruzamentoVermelho1));
             digitalWrite(LedCruzamentoVermelho2, !digitalRead(LedCruzamentoVermelho1));
         }
-        AnguloDestino = DescendoCancela ? Abaixada : Levantada;
+        AnguloDestino = SubindoCancela ? Levantada : Abaixada;
     }
     TrataCancela();
 
-    if (PassagemAtiva && !DescendoCancela)
+    if (PassagemAtiva && !SubindoCancela)
     {
         PrintaContagemRegressiva();
-        if (AnguloAtual == Levantada)
+        if (AnguloAtual == Abaixada)
         {
-            if (!CancelaLevantada)
+            if (!CancelaAbaixada)
             {
-                CancelaLevantada = true;
-                TAnteriorCancelaLevantada = millis();
-                UltimoTempoCancelaLevantada = -1;
+                CancelaAbaixada = true;
+                TAnteriorCancelaAbaixada = millis();
+                UltimoTempoCancelaAbaixada = -1;
             }
-            PrintaTempoRestante(F("Tempo cancela levantada restante = "), TempoCancelaLevantada, TAnteriorCancelaLevantada, UltimoTempoCancelaLevantada);
+            PrintaTempoRestante(F("Tempo cancela abaixada restante = "), TempoCancelaAbaixada, TAnteriorCancelaAbaixada, UltimoTempoCancelaAbaixada);
             if (!SensorAtivo &&
                 millis() - TAnterior2 >= TempoEspera * 1000UL &&
-                millis() - TAnteriorCancelaLevantada >= max(40UL, TempoCancelaLevantada * 1000UL))
+                millis() - TAnteriorCancelaAbaixada >= max(40UL, TempoCancelaAbaixada * 1000UL))
             {
-                DescendoCancela = true;
-                CancelaLevantada = false;
-                AnguloDestino = Abaixada;
-                Serial.println(Inversao ? F("Levantando cancela...") : F("Abaixando cancela..."));
+                SubindoCancela = true;
+                CancelaAbaixada = false;
+                AnguloDestino = Levantada;
+                Serial.println(F("Levantando cancela..."));
             }
         }
     }
-    if (PassagemAtiva && DescendoCancela && AnguloAtual == Abaixada)
+    if (PassagemAtiva && SubindoCancela && AnguloAtual == Levantada)
     {
         bool JaAguardandoLeds = AguardandoLeds;
         if (!AguardandoLeds)
@@ -535,7 +535,7 @@ void loop()
         if (JaAguardandoLeds && millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
         {
             PassagemAtiva = false;
-            DescendoCancela = false;
+            SubindoCancela = false;
             AguardandoLeds = false;
             TAnteriorSerial = millis();
             digitalWrite(LedCruzamentoVermelho1, LOW);
