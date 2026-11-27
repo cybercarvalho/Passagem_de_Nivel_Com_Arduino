@@ -17,12 +17,15 @@
 #define EnderecoTempoPiscaLed 5
 #define EnderecoIdentificadorPisca 7
 #define IdentificadorPisca 0xA5
+#define EnderecoTempoPosCancela 8
+#define EnderecoIdentificadorPosCancela 10
+#define IdentificadorPosCancela 0xA6
 
 Servo Cancela;
 bool PassagemAtiva = false;
 bool AbrindoCancela = false;
 bool AguardandoLeds = false;
-const unsigned long TempoLiberacaoLeds = 5000;
+uint16_t TempoPosCancela = 5;
 unsigned long TAnteriorLeds = 0;
 int UltimoTempoRestante = -1;
 bool SensorAnterior = false;
@@ -65,6 +68,12 @@ void PrintaTempo()
     Serial.println(F("s"));
 }
 
+void PrintaTempoPosCancela()
+{
+    Serial.print(F("TempoPosCancela="));
+    Serial.println(TempoPosCancela);
+}
+
 void PrintaTempoPiscaLed()
 {
     Serial.print(F("TempoPiscaLed="));
@@ -92,6 +101,7 @@ void PrintaValores()
     Serial.println("---------COMANDOS---------");
     PrintaTempo();
     PrintaTempoPiscaLed();
+    PrintaTempoPosCancela();
     Serial.print(F("Cancela+="));
     Serial.print(CancelaMais);
     Serial.print(F("% | Aberta: "));
@@ -145,6 +155,7 @@ void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
 
 void TrataComando()
 {
+    if (strcmp(BufferSerial, "TempoPosCancela?") == 0) { PrintaTempoPosCancela(); return; }
     if (strcmp(BufferSerial, "Tempo?") == 0) { PrintaTempo(); return; }
     if (strcmp(BufferSerial, "TempoPiscaLed?") == 0) { PrintaTempoPiscaLed(); return; }
     if (strcmp(BufferSerial, "Cancela+?") == 0) { Serial.println(CancelaMais); return; }
@@ -156,6 +167,22 @@ void TrataComando()
         GravaPercentual(BufferSerial + 9, CancelaMenos, EnderecoCancelaMenos);
     else if (strncmp(BufferSerial, "VelocidadeCancela=", 18) == 0)
         GravaPercentual(BufferSerial + 18, VelocidadeCancela, EnderecoVelocidadeCancela);
+    else if (strncmp(BufferSerial, "TempoPosCancela=", 16) == 0)
+    {
+        char *Fim;
+        long Novo = strtol(BufferSerial + 16, &Fim, 10);
+        if (Fim != BufferSerial + 16 && *Fim == '\0' && Novo >= 0 && Novo <= 600)
+        {
+            if (TempoPosCancela != Novo)
+            {
+                TempoPosCancela = (uint16_t)Novo;
+                EEPROM.put(EnderecoTempoPosCancela, TempoPosCancela);
+            }
+            Serial.println(F("Configuracao gravada!"));
+            PrintaTempoPosCancela();
+        }
+        else Serial.println(F("TempoPosCancela invalido! Use inteiro de 0 a 600."));
+    }
     else if (strncmp(BufferSerial, "TempoPiscaLed=", 14) == 0)
     {
         char *Fim;
@@ -294,6 +321,13 @@ void setup()
         EEPROM.put(EnderecoTempoPiscaLed, TempoPiscaLed);
         EEPROM.update(EnderecoIdentificadorPisca, IdentificadorPisca);
     }
+    EEPROM.get(EnderecoTempoPosCancela, TempoPosCancela);
+    if (EEPROM.read(EnderecoIdentificadorPosCancela) != IdentificadorPosCancela || TempoPosCancela > 600)
+    {
+        TempoPosCancela = 5;
+        EEPROM.put(EnderecoTempoPosCancela, TempoPosCancela);
+        EEPROM.update(EnderecoIdentificadorPosCancela, IdentificadorPosCancela);
+    }
     CancelaMais = LePercentual(EnderecoCancelaMais);
     CancelaMenos = LePercentual(EnderecoCancelaMenos);
     VelocidadeCancela = LePercentual(EnderecoVelocidadeCancela);
@@ -367,9 +401,11 @@ void loop()
         {
             AguardandoLeds = true;
             TAnteriorLeds = millis();
-            Serial.println(F("Cancela aberta: aguardando 5s para liberar os LEDs."));
+            Serial.print(F("Cancela aberta: aguardando "));
+            Serial.print(TempoPosCancela);
+            Serial.println(F("s para liberar os LEDs."));
         }
-        else if (millis() - TAnteriorLeds >= TempoLiberacaoLeds)
+        else if (millis() - TAnteriorLeds >= TempoPosCancela * 1000UL)
         {
             PassagemAtiva = false;
             AbrindoCancela = false;
