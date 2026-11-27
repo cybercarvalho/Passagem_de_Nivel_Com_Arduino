@@ -25,8 +25,72 @@
 #define EnderecoIdentificadorCancelaAbaixada 13
 #define IdentificadorCancelaAbaixada 0xA7
 #define EnderecoInversao 14
+#define EnderecoTipoLed 16
 
 Servo Cancela;
+byte TipoLed = 0;
+const byte PinosLeds[4] = {LedCruzamentoVermelho1, LedCruzamentoVermelho2, LedSinaleiroVermelho, LedSinaleiroVerde};
+bool EstadoLeds[4] = {false, false, false, false};
+byte BrilhoLeds[4] = {0, 0, 0, 0};
+unsigned long TAnteriorLed[4] = {0, 0, 0, 0};
+
+void TrataLeds()
+{
+    unsigned long Agora = millis();
+    for (byte i = 0; i < 4; i++)
+    {
+        byte Alvo = EstadoLeds[i] ? 255 : 0;
+        byte Novo = BrilhoLeds[i];
+        unsigned long Decorrido = Agora - TAnteriorLed[i];
+        if (TipoLed == 0) Novo = Alvo;
+        else if (Decorrido >= 5)
+        {
+            unsigned long Passos = min(32UL, Decorrido / 5);
+            int Delta = Passos * 8;
+            Novo = Alvo > Novo ? min(255, (int)Novo + Delta) :
+                   max(0, (int)Novo - Delta);
+            TAnteriorLed[i] = Agora;
+        }
+        if (Novo != BrilhoLeds[i])
+        {
+            BrilhoLeds[i] = Novo;
+            analogWrite(PinosLeds[i], Novo);
+        }
+    }
+}
+
+void AcendeLed(byte Pino, bool Estado)
+{
+    for (byte i = 0; i < 4; i++)
+        if (PinosLeds[i] == Pino)
+        {
+            if (EstadoLeds[i] != Estado)
+            {
+                EstadoLeds[i] = Estado;
+                TAnteriorLed[i] = millis();
+            }
+            if (TipoLed == 0)
+            {
+                BrilhoLeds[i] = Estado ? 255 : 0;
+                analogWrite(Pino, BrilhoLeds[i]);
+            }
+            return;
+        }
+}
+
+void PrintaTipoLed()
+{
+    Serial.print(F("TipoLed="));
+    Serial.println(TipoLed);
+}
+
+// Mantem o PWM e a transicao ativos durante as esperas existentes.
+void EsperaComLeds(unsigned long Tempo)
+{
+    unsigned long Inicio = millis();
+    while (millis() - Inicio < Tempo) TrataLeds();
+}
+
 bool Inversao = false;
 bool PassagemAtiva = false;
 bool SubindoCancela = false;
@@ -141,6 +205,7 @@ void PrintaValores()
 {
     Serial.println("---------------COMANDOS------------------");
     PrintaTempo();
+    PrintaTipoLed();
     PrintaTempoPiscaLed();
     PrintaTempoPosCancela();
     PrintaTempoCancelaAbaixada();
@@ -194,6 +259,25 @@ void GravaPercentual(const char *Texto, byte &Valor, int Endereco)
 
 void TrataComando()
 {
+    if (strcmp(BufferSerial, "TipoLed?") == 0)
+    {
+        PrintaTipoLed();
+        return;
+    }
+    if (strncmp(BufferSerial, "TipoLed=", 8) == 0)
+    {
+        if (strcmp(BufferSerial + 8, "0") != 0 && strcmp(BufferSerial + 8, "1") != 0)
+        {
+            Serial.println(F("TipoLed invalido! Use 0 ou 1."));
+            return;
+        }
+        TipoLed = BufferSerial[8] == '1';
+        EEPROM.update(EnderecoTipoLed, TipoLed);
+        TrataLeds();
+        Serial.println(F("Configuracao gravada!"));
+        PrintaTipoLed();
+        return;
+    }
     if (strcmp(BufferSerial, "Inversao?") == 0)
     {
         Serial.print(F("Inversao=")); Serial.println(Inversao ? 1 : 0);
@@ -279,7 +363,7 @@ void TrataComando()
                 EEPROM.put(EnderecoTempoPiscaLed, TempoPiscaLed);
             }
             Serial.println(F("Configuracao gravada!"));
-            delay(5000);
+            EsperaComLeds(5000);
             PrintaValores();
         }
         else Serial.println(F("TempoPiscaLed invalido! Use de 1 a 65535ms."));
@@ -298,7 +382,7 @@ void TrataComando()
                 EEPROM.put(EnderecoEEPROM, TempoEspera);
             }
             Serial.println(F("Configuracao gravada!"));
-            delay(5000);
+            EsperaComLeds(5000);
             PrintaValores();
         }
         else Serial.println(F("Tempo invalido! Use de 1 a 600s."));
@@ -355,6 +439,7 @@ void MoveCancelaInicializacao(int Destino)
     {
         TAgora = millis();
         TrataCancela();
+        TrataLeds();
     }
 }
 
@@ -368,11 +453,11 @@ void InicializaCancela()
     AnguloDestino = Aberta;
     Cancela.write(AnguloAtual);
     Cancela.attach(ServoCancela);
-    delay(1000);
+    EsperaComLeds(1000);
 
     Serial.println(F("Abaixando cancela..."));
     MoveCancelaInicializacao(Fechada);
-    delay(500);
+    EsperaComLeds(500);
 
     Serial.println(F("Levantando cancela..."));
     MoveCancelaInicializacao(Aberta);
@@ -389,10 +474,16 @@ void setup()
     pinMode(LedCruzamentoVermelho2, OUTPUT);
     pinMode(LedSinaleiroVermelho, OUTPUT);
     pinMode(LedSinaleiroVerde, OUTPUT);
-    digitalWrite(LedCruzamentoVermelho1, LOW);
-    digitalWrite(LedCruzamentoVermelho2, LOW);
-    digitalWrite(LedSinaleiroVermelho, LOW);
-    digitalWrite(LedSinaleiroVerde, HIGH);
+    TipoLed = EEPROM.read(EnderecoTipoLed);
+    if (TipoLed > 1)
+    {
+        TipoLed = 0;
+        EEPROM.update(EnderecoTipoLed, TipoLed);
+    }
+    AcendeLed(LedCruzamentoVermelho1, LOW);
+    AcendeLed(LedCruzamentoVermelho2, LOW);
+    AcendeLed(LedSinaleiroVermelho, LOW);
+    AcendeLed(LedSinaleiroVerde, HIGH);
     Serial.begin(9600);
     Serial.println(F(">>> INICIALIZANDO ARDUINO <<<"));
     EEPROM.get(EnderecoEEPROM, TempoEspera);
@@ -470,10 +561,10 @@ void loop()
             UltimoTempoRestante = -1;
             Serial.println(F("Trem detectado!"));
             Serial.println(F("Abaixando cancela..."));
-            digitalWrite(LedSinaleiroVerde, LOW);
-            digitalWrite(LedSinaleiroVermelho, HIGH);
-            digitalWrite(LedCruzamentoVermelho1, HIGH);
-            digitalWrite(LedCruzamentoVermelho2, LOW);
+            AcendeLed(LedSinaleiroVerde, LOW);
+            AcendeLed(LedSinaleiroVermelho, HIGH);
+            AcendeLed(LedCruzamentoVermelho1, HIGH);
+            AcendeLed(LedCruzamentoVermelho2, LOW);
             TAnterior1 = TAgora;
         }
         else if (!SensorAnterior)
@@ -488,8 +579,9 @@ void loop()
     {
         if (Timer(TempoPiscaLed, &TAnterior1))
         {
-            digitalWrite(LedCruzamentoVermelho1, !digitalRead(LedCruzamentoVermelho1));
-            digitalWrite(LedCruzamentoVermelho2, !digitalRead(LedCruzamentoVermelho1));
+            bool NovoEstado = !EstadoLeds[0];
+            AcendeLed(LedCruzamentoVermelho1, NovoEstado);
+            AcendeLed(LedCruzamentoVermelho2, !NovoEstado);
         }
         AnguloDestino = SubindoCancela ? Levantada : Abaixada;
     }
@@ -538,12 +630,13 @@ void loop()
             SubindoCancela = false;
             AguardandoLeds = false;
             TAnteriorSerial = millis();
-            digitalWrite(LedCruzamentoVermelho1, LOW);
-            digitalWrite(LedCruzamentoVermelho2, LOW);
-            digitalWrite(LedSinaleiroVermelho, LOW);
-            digitalWrite(LedSinaleiroVerde, HIGH);
+            AcendeLed(LedCruzamentoVermelho1, LOW);
+            AcendeLed(LedCruzamentoVermelho2, LOW);
+            AcendeLed(LedSinaleiroVermelho, LOW);
+            AcendeLed(LedSinaleiroVerde, HIGH);
             Serial.println(F("Passagem liberada!"));
         }
     }
+    TrataLeds();
     if (!PassagemAtiva && Timer(TPrint, &TAnteriorSerial)) PrintaValores();
 }
