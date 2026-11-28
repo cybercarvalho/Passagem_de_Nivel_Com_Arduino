@@ -318,11 +318,11 @@ void TrataComando()
         GravaPercentual(BufferSerial + 13, Velocidade_A, EnderecoVelocidade_A);
     else if (strncmp(BufferSerial, "Velocidade_B=", 13) == 0)
         GravaPercentual(BufferSerial + 13, Velocidade_B, EnderecoVelocidade_B);
-    else if (strncmp(BufferSerial, "TempoCancelaAbaixada=", 20) == 0)
+    else if (strncmp(BufferSerial, "TempoCancelaAbaixada=", 21) == 0)
     {
         char *Fim;
-        long Novo = strtol(BufferSerial + 20, &Fim, 10);
-        if (Fim != BufferSerial + 20 && *Fim == '\0' && Novo >= 0 && Novo <= 600)
+        long Novo = strtol(BufferSerial + 21, &Fim, 10);
+        if (Fim != BufferSerial + 21 && *Fim == '\0' && Novo >= 0 && Novo <= 600)
         {
             if (TempoCancelaAbaixada != Novo)
             {
